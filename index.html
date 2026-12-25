@@ -136,6 +136,18 @@ table.t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:
 .prog span{color:var(--muted);flex:none}
 .prog p{margin:6px 0 0;height:10px;border-radius:5px;background:var(--chip);overflow:hidden}
 .prog i{display:block;height:100%;border-radius:5px;background:var(--ok-bg)}
+/* Фото товара */
+.item{display:flex;gap:12px;align-items:center;padding:4px 0}
+.item .name{padding:0;min-width:0}
+.ph{flex:none;width:76px;height:76px;padding:0;border:0;border-radius:14px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line);cursor:pointer}
+.ph img{display:block;width:100%;height:100%;object-fit:cover}
+.t .ph{float:left;width:44px;height:44px;border-radius:10px;margin:0 10px 2px 0}
+#zoom{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:20px max(16px,env(safe-area-inset-left,0px));overflow:auto}
+#zoom>*{width:100%;max-width:440px;margin:0 auto}
+#zoom img{aspect-ratio:1;max-height:56vh;object-fit:contain;border-radius:20px;background:#fff}
+#zoom b{font-size:18px}
+#zoom p{font-size:13px;color:var(--muted)}
+#zoom a{color:inherit}
 /* Вход: Полкан на полке */
 .hero{background:var(--accent);color:var(--accent-ink);border-radius:24px;overflow:hidden}
 .hero svg{display:block;width:100%;height:clamp(130px,30vh,250px)}
@@ -196,6 +208,7 @@ body{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-selec
     <nav class="keys" id="keys"></nav>
   </div>
 </div>
+<div id="zoom" role="dialog" aria-label="Фото товара" hidden></div>
 
 <div id="cam" hidden><video id="camVideo" playsinline muted></video><div class="frame"></div><div class="camtxt" id="camTxt">Наведите камеру на штрихкод</div><button class="camclose" id="camClose" type="button">Закрыть</button></div>
 <script src="zxing.min.js"></script>
@@ -351,6 +364,7 @@ const short=(s,n=34)=>s.length>n?s.slice(0,n-1)+'…':s;
 const fmtQ=(n,sku)=>`${n} ${item(sku).unit}`;
 
 function render(){
+  $('#zoom').hidden=true;
   const s=S.cur;
   $('#ttl').textContent=s.title;$('#who').textContent=db.user||'';
   $('#body').innerHTML=s.body();
@@ -407,6 +421,27 @@ const ICON={
  'Сброс демо-данных':'M4 5v5h5M4.5 10a8 8 0 1 1-.5 4',
 };
 const icon=t=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[t]||''}"/></svg>`;
+
+/* ============ Фото товаров ============ */
+// Свободные снимки похожих товаров с Pexels: артикул → номер снимка. Список источников в photos/CREDITS.md
+const PHOTOS={
+ "00001144206": 28950842,
+ "00001196355": 8817848,
+ "00001203117": 8853526,
+ "00001087420": 8101107,
+ "00001150932": 3946168,
+ "00001177801": 8811529,
+ "00001098413": 16886334,
+ "00001210056": 29817952,
+ "00001034771": 5583046,
+ "00001221390": 6474309,
+ "00001189004": 11924298
+};
+const pic=sku=>PHOTOS[sku]?`<button type="button" class="ph" data-ph="${esc(sku)}" aria-label="Увеличить фото"><img src="photos/${esc(sku)}.jpg" alt="" onerror="this.parentNode.remove()"></button>`:'';
+const itemRow=it=>`<div class="item">${pic(it.sku)}<div class="name">${esc(it.name)}</div></div>`;
+function zoom(sku){const p=PHOTOS[sku],z=$('#zoom');if(!p){z.hidden=true;return}
+  z.innerHTML=`<img src="photos/${esc(sku)}.jpg" alt="${esc(item(sku).name)}"><b>${esc(item(sku).name)}</b><p>Пример фото: товар на полке может выглядеть иначе. Источник: <a href="https://www.pexels.com/photo/${p}/" target="_blank" rel="noopener">Pexels</a></p><button type="button" class="k">Закрыть</button>`;
+  z.hidden=false;$('#scan').focus({preventScroll:true})}
 
 /* ============ Login & menu ============ */
 function login(){
@@ -478,7 +513,7 @@ function opReceive(){
       const d=st.doc;
       return `${prog(`${d.id} · приёмка`,sum(d.lines,l=>l.rec),sum(d.lines,l=>l.qty))}<div class="sub">${esc(d.sup)} · ворота ${esc(d.gate)}</div>
         ${steps([['hu','ТЕ'],['item','Товар'],['qty','Кол-во']],st.step)}
-        <div class="card">${kv('Текущая ТЕ',st.hu?C(st.hu):'—',st.hu?'hl':'')}${kv('Квалификация',esc(QUAL[st.q]))}${st.it?kv('Товар',esc(short(st.it.name,40))):''}${st.it&&st.exp?kv('Годен до',fmtD(st.exp)):''}</div>
+        <div class="card">${kv('Текущая ТЕ',st.hu?C(st.hu):'—',st.hu?'hl':'')}${kv('Квалификация',esc(QUAL[st.q]))}${st.it?itemRow(st.it):''}${st.it&&st.exp?kv('Годен до',fmtD(st.exp)):''}</div>
         <div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">План</th><th class="n">Принято</th></tr>
         ${d.lines.map(l=>`<tr class="${l.rec===l.qty?'good':l.rec>l.qty?'bad':''}"><td>${C(l.sku)}<br><span class="sub">${esc(short(item(l.sku).name,38))}</span></td><td class="n">${l.qty}</td><td class="n">${l.rec}</td></tr>`).join('')}</table></div>`;
     },
@@ -659,7 +694,7 @@ function opPick(orderId){
         <div class="card">${kv('Товар',esc(short(it.name,34)))}${st.kms.map((k,i)=>kv('КМ '+(i+1),C(short(k,26)))).join('')}</div>`;
       return bar+steps(it.mark?[['loc','Место'],['item','Товар'],['qty','Кол-во'],['km','Коды']]:[['loc','Место'],['item','Товар'],['qty','Кол-во']],st.step)+
         `<div class="card"><div class="lbl">Место</div><div class="huge">${esc(st.src.loc)}</div>${kv('Взять',`${need()} ${it.unit}`,'hl')}${st.src.hu?kv('С ТЕ',C(st.src.hu)):''}</div>
-        <div class="card">${kv('Артикул',C(l.sku))}<div class="name">${esc(it.name)}</div>${ex?kv('Годен до',fmtD(ex)+' · FEFO'):''}${it.mark?kv('Маркировка','<span class="pill warn">КМ на каждую единицу</span>'):''}${kv('Положить на ТЕ',C(st.hu))}${kv('Клиент',esc(o.cust))}</div>`;
+        <div class="card">${kv('Артикул',C(l.sku))}${itemRow(it)}${ex?kv('Годен до',fmtD(ex)+' · FEFO'):''}${it.mark?kv('Маркировка','<span class="pill warn">КМ на каждую единицу</span>'):''}${kv('Положить на ТЕ',C(st.hu))}${kv('Клиент',esc(o.cust))}</div>`;
     },
     label:()=>({order:'Сканируйте заказ или Enter — следующий',hu:'Сканируйте тару или F2 — новая',loc:'Сканируйте место',item:'Сканируйте товар',qty:st.l?`Взято, ${item(st.l.sku).unit}`:'',km:`Сканируйте код маркировки (${st.kms.length+1} из ${st.pn})`,drop:'Сканируйте место сдачи'})[st.step],
     isQty:()=>st.step==='qty',
@@ -715,8 +750,8 @@ function opCheck(){
   const skus=()=>[...new Set([...Object.keys(st.exp),...Object.keys(st.got)])];
   return scr({title:'Контроль по ШК',
     body(){if(!st.o)return empty('Проверка собранного заказа','Сканируйте заказ или его тару, затем каждый товар по одному.');
-      return `${prog(`${st.o.id} · проверка`,sum(Object.keys(st.exp),s=>Math.min(st.exp[s],st.got[s]||0)),sum(Object.values(st.exp),n=>n))}<div class="sub">${esc(st.o.cust)}</div><div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">Отобрано</th><th class="n">Проверено</th></tr>
-      ${skus().map(s=>{const e=st.exp[s]||0,g=st.got[s]||0;return `<tr class="${g===e?'good':g>e?'bad':''}"><td>${C(s)}<br><span class="sub">${esc(short(item(s).name,36))}</span></td><td class="n">${e}</td><td class="n">${g}</td></tr>`}).join('')}</table></div>`},
+      return `${prog(`${st.o.id} · проверка`,sum(Object.keys(st.exp),s=>Math.min(st.exp[s],st.got[s]||0)),sum(Object.values(st.exp),n=>n))}<div class="sub">${esc(st.o.cust)}</div><div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">Надо</th><th class="n">Есть</th></tr>
+      ${skus().map(s=>{const e=st.exp[s]||0,g=st.got[s]||0;return `<tr class="${g===e?'good':g>e?'bad':''}"><td>${pic(s)}${C(s)}<br><span class="sub">${esc(short(item(s).name,36))}</span></td><td class="n">${e}</td><td class="n">${g}</td></tr>`}).join('')}</table></div>`},
     label:()=>st.o?'Сканируйте товар (по одной штуке)':'Сканируйте заказ или тару',
     hints:()=>st.o?skus().filter(s=>(st.got[s]||0)<(st.exp[s]||0)).map(s=>({v:item(s).ean,t:short(item(s).name,16)})):Object.values(db.orders).filter(o=>o.status==='picked').map(o=>({v:o.id})),
     scan(v){
@@ -955,7 +990,7 @@ function opInfoItem(){
     body(){if(!st.it)return st.pet?petCard(st.pet)+'<div class="card sub">На нашем складе этого товара нет.</div>':empty('Информация об артикуле','Сканируйте штрихкод товара или введите артикул.');
       const rows=db.stock.filter(r=>r.sku===st.it.sku),by={};rows.forEach(r=>by[r.q]=(by[r.q]||0)+r.qty);
       const res=sum(rows.filter(isOrderRow));
-      return `<div class="card">${kv('Артикул',C(st.it.sku))}<div class="name">${esc(st.it.name)}</div>${kv('ШК',C(st.it.ean))}${Object.entries(by).map(([q,n])=>kv(QUAL[q],fmtQ(n,st.it.sku))).join('')}${kv('В заказах',fmtQ(res,st.it.sku))}${rl()?kv('Полка отбора',`${C(rl().loc)}`):''}${st.it.exp?kv('Учёт','сроки годности, FEFO'):''}${st.it.mark?kv('Маркировка','«Честный знак»'):''}${kv('Всего',fmtQ(sum(rows),st.it.sku),'hl')}</div>
+      return `<div class="card">${kv('Артикул',C(st.it.sku))}${itemRow(st.it)}${kv('ШК',C(st.it.ean))}${Object.entries(by).map(([q,n])=>kv(QUAL[q],fmtQ(n,st.it.sku))).join('')}${kv('В заказах',fmtQ(res,st.it.sku))}${rl()?kv('Полка отбора',`${C(rl().loc)}`):''}${st.it.exp?kv('Учёт','сроки годности, FEFO'):''}${st.it.mark?kv('Маркировка','«Честный знак»'):''}${kv('Всего',fmtQ(sum(rows),st.it.sku),'hl')}</div>
       <div class="card tw"><table class="t"><tr><th>Место</th><th>ТЕ</th><th class="n">Кол-во</th><th class="n">Рез.</th><th>Статус</th></tr>${rows.map(r=>`<tr><td class="code">${esc(rowLoc(r))}</td><td class="code">${esc(r.hu||'—')}</td><td class="n">${r.qty}</td><td class="n">${isOrderRow(r)?r.qty:'—'}</td><td>${QUAL[r.q]}${r.exp?`<br><span class="sub">${expired(r)?'просрочен':'до'} ${fmtD(r.exp)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="5">нет остатка</td></tr>'}</table></div>`+(st.pet?petCard(st.pet):'')},
     label:()=>'Сканируйте товар или введите артикул',
     hints:()=>ITEMS.slice(0,4).map(i=>({v:i[1],t:short(i[2],16)})),
@@ -1006,11 +1041,14 @@ inp.addEventListener('keydown',e=>{
     if(v)act(S.cur.scan,v);else act(S.keymap.Enter)}
 });
 document.addEventListener('keydown',e=>{
+  if(!$('#zoom').hidden&&(e.key==='F4'||e.key==='Escape')){e.preventDefault();$('#zoom').hidden=true;return}
   if(/^F([1-9]|1[0-2])$/.test(e.key)){e.preventDefault();if(e.repeat)return;act(S.keymap[e.key]);return}
   if(e.key==='Escape'){e.preventDefault();act(S.keymap.F4);return}
   if(e.key==='Enter'&&e.target!==inp){e.preventDefault();act(S.keymap.Enter)}
 });
 document.addEventListener('click',e=>{
+  if(!$('#zoom').hidden){if(!e.target.closest('a'))$('#zoom').hidden=true;return}
+  const f=e.target.closest('[data-ph]');if(f){zoom(f.dataset.ph);return}
   const k=e.target.closest('[data-k]');if(k){act(S.keymap[k.dataset.k]);return}
   const c=e.target.closest('[data-scan]');if(c){act(S.cur.scan,c.dataset.scan);return}
 });
