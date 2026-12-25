@@ -430,9 +430,8 @@ function menu(p){
     body:()=>`<div class="tabs">${MENU.map((m,i)=>`<button type="button" data-k="P${i}" aria-pressed="${i===p}">${esc(m.name)}</button>`).join('')}</div>
       <div class="grid">${pg.items.map(([k,t,,c],i)=>{const n=c?c():0;return `<button class="mi ${i===main?'main':i===wide?'wide':''}" data-k="${k}">${icon(t)}<span class="t">${esc(t)}</span>${n?`<span class="cnt">${n}</span>`:''}<span class="fk">${k}</span></button>`}).join('')}</div>`,
     keys:()=>[...pg.items.map(([k,t,f])=>({k,t,hide:true,fn:()=>go(f())})),...MENU.map((m,i)=>({k:'P'+i,t:m.name,hide:true,fn:()=>{S.cur=menu(i)}})),
-      {k:'F8',t:'← Раздел',fn:()=>{S.cur=menu((p+MENU.length-1)%MENU.length)}},
-      {k:'F4',t:'Выход',fn:()=>{log('Выход','Конец смены');db.user=null;S.stack=[];S.cur=login()}},
-      {k:'Enter',t:'Раздел →',pri:true,fn:()=>{S.cur=menu((p+1)%MENU.length)}}],
+      {k:'F8',t:'← Страница',fn:()=>{S.cur=menu((p+MENU.length-1)%MENU.length)}},
+      {k:'Enter',t:'Страница →',fn:()=>{S.cur=menu((p+1)%MENU.length)}}],
   });
 }
 
@@ -560,7 +559,7 @@ function opShift(){
       return `<div class="card">${kv('Сотрудник',C(db.user))}${kv('Начало смены',since?fmtT(since):'—')}${kv('Операций',mine.length,'hl')}${kv('Темп',`${(mine.length/hrs).toFixed(0)} операций в час`)}</div>
         <div class="card tw"><table class="t"><tr><th>Операция</th><th class="n">Кол-во</th></tr>${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr><td>${esc(k)}</td><td class="n">${n}</td></tr>`).join('')||'<tr><td colspan="2">Пока нет операций</td></tr>'}</table></div>
         <div class="sub">В рабочей версии руководитель видит такие же показатели по всем сотрудникам на веб-панели.</div>`},
-    keys:()=>[{k:'F4',t:'Назад',fn:back}],
+    keys:()=>[{k:'F6',t:'Завершить смену',fn:()=>{log('Выход','Конец смены');db.user=null;S.stack=[];S.cur=login()}},{k:'F4',t:'Назад',fn:back}],
   });
 }
 
