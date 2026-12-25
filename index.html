@@ -75,8 +75,8 @@ button{font-family:inherit;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card{background:var(--surface);border-radius:20px;padding:14px 16px}
 .kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0}
-.kv span{color:var(--muted);flex:none}
-.kv b{text-align:right;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.kv span{color:var(--muted);flex:0 1 auto;min-width:0}
+.kv b{text-align:right;flex:none;max-width:58%;overflow-wrap:anywhere;font-weight:600}
 .kv b span{color:inherit}
 .kv.hl{background:var(--tint);color:var(--tint-ink);margin:2px -8px;padding:8px;border-radius:12px}
 .kv.hl span{color:inherit}
@@ -130,6 +130,12 @@ table.t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:
 .pill.ok{background:var(--ok-bg);color:var(--ok-ink)} .pill.warn{background:var(--ink);color:var(--bg)} .pill.bad{background:var(--err-bg);color:var(--err-ink)}
 .logrow{font-size:14px;padding:9px 0;border-bottom:1px solid var(--line)}
 .logrow .sub{font-size:13px}
+/* Прогресс документа */
+.prog>div{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
+.prog b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog span{color:var(--muted);flex:none}
+.prog p{margin:6px 0 0;height:10px;border-radius:5px;background:var(--chip);overflow:hidden}
+.prog i{display:block;height:100%;border-radius:5px;background:var(--ok-bg)}
 /* Вход: Полкан на полке */
 .hero{background:var(--accent);color:var(--accent-ink);border-radius:24px;overflow:hidden}
 .hero svg{display:block;width:100%;height:clamp(130px,30vh,250px)}
@@ -138,6 +144,20 @@ table.t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:
 h3{margin:4px 0 0;font-size:17px;font-weight:700;letter-spacing:-.01em}
 .ext{display:flex;align-items:center;justify-content:center;min-height:48px;margin:8px 0 4px;padding:6px 12px;background:var(--tint);border-radius:14px;color:var(--tint-ink);font:600 16px var(--f-ui);text-decoration:none;text-align:center;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.msg{animation:pop .18s ease-out}@keyframes pop{from{transform:translateY(4px);opacity:.4}to{transform:none;opacity:1}}}
+/* Маленький экран ТСД: сообщение и клавиши не должны закрывать задание */
+@media (max-height:700px){
+  #body{gap:8px;padding-block:4px 8px}
+  .bottom{padding-top:10px;gap:8px}
+  .msg{font-size:14px;line-height:1.25;padding:8px 12px;border-radius:12px}
+  .scanlab{font-size:14px;margin-bottom:4px}
+  .hints .chip{min-height:32px;padding-block:4px}
+  .keys[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .keys[data-n="3"] .k{grid-column:auto;flex-direction:column;gap:1px;font-size:13px;line-height:1.1;padding:5px 4px}
+  .keys[data-n="3"] .fk{font-size:11px}
+  .card{padding:11px 14px}
+  .huge{font-size:36px;line-height:1.1}
+}
+@media (max-width:340px){.grid .mi{font-size:14px;padding-inline:11px}.k{font-size:14px;gap:5px}.k .fk{font-size:11px}}
 @font-face{font-family:"Onest";font-weight:100 900;font-display:swap;src:url(fonts/onest-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:"Onest";font-weight:100 900;font-display:swap;src:url(fonts/onest-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
 @font-face{font-family:"JetBrains Mono";font-weight:100 800;font-display:swap;src:url(fonts/jetbrains-mono-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
@@ -324,6 +344,8 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const kv=(l,v,cls='')=>`<div class="kv ${cls}"><span>${esc(l)}</span><b>${v}</b></div>`;
 const C=v=>`<span class="code">${esc(v)}</span>`;
 const empty=(t,s)=>`<div class="empty"><b>${esc(t)}</b>${esc(s||'')}</div>`;
+// Прогресс документа: слева что делаем, справа сколько единиц готово
+const prog=(left,done,total)=>`<div class="prog" role="img" aria-label="${esc(left)}: ${done} из ${total}"><div><b>${esc(left)}</b><span>${done} из ${total} ед.</span></div><p><i style="width:${total?Math.min(100,done/total*100):0}%"></i></p></div>`;
 const steps=(list,cur)=>{const i=list.findIndex(x=>x[0]===cur);return `<div class="steps">${list.map((x,j)=>`<i class="${j===i?'on':j<i?'done':''}">${esc(x[1])}</i>`).join('')}</div>`};
 const short=(s,n=34)=>s.length>n?s.slice(0,n-1)+'…':s;
 const fmtQ=(n,sku)=>`${n} ${item(sku).unit}`;
@@ -339,6 +361,7 @@ function render(){
   const q=s.isQty();inp.inputMode=q?'decimal':(S.kb?'text':'none');inp.style.textTransform=q?'none':'uppercase';
   $('#kb').setAttribute('aria-pressed',String(S.kb));$('#kb').hidden=q;$('#camBtn').hidden=q;
   const ks=s.keys().filter(Boolean);S.keymap={};ks.forEach(k=>S.keymap[k.k]=k.fn);
+  $('#keys').dataset.n=ks.filter(k=>!k.hide).length;
   $('#keys').innerHTML=ks.filter(k=>!k.hide).map(k=>`<button class="k ${k.pri?'pri':''}" data-k="${k.k}"><span class="fk">${k.k}</span>${esc(k.t)}</button>`).join('');
   const hs=lab?s.hints():[];
   $('#hints').innerHTML=hs.length?`<span class="hl">Демо-скан:</span>`+hs.map(h=>`<button class="chip" data-scan="${esc(h.v)}">${esc(h.v)}${h.t?` <small>${esc(h.t)}</small>`:''}</button>`).join(''):'';
@@ -453,7 +476,7 @@ function opReceive(){
       if(!st.doc){const open=Object.values(db.inb).filter(d=>d.status!=='done');
         return open.length?`<h3>Ожидаемые поставки</h3>`+open.map(d=>`<div class="card">${kv('Поставка',C(d.id))}${kv('Поставщик',esc(d.sup))}${kv('Ворота',C(d.gate))}${kv('Строк',d.lines.length)}</div>`).join(''):empty('Нет ожидаемых поставок','Все поставки приняты.');}
       const d=st.doc;
-      return `<div class="card"><div class="lbl">Поставка</div><div class="big">${esc(d.id)}</div><div class="sub">${esc(d.sup)} · ворота ${esc(d.gate)}</div></div>
+      return `${prog(`${d.id} · приёмка`,sum(d.lines,l=>l.rec),sum(d.lines,l=>l.qty))}<div class="sub">${esc(d.sup)} · ворота ${esc(d.gate)}</div>
         ${steps([['hu','ТЕ'],['item','Товар'],['qty','Кол-во']],st.step)}
         <div class="card">${kv('Текущая ТЕ',st.hu?C(st.hu):'—',st.hu?'hl':'')}${kv('Квалификация',esc(QUAL[st.q]))}${st.it?kv('Товар',esc(short(st.it.name,40))):''}${st.it&&st.exp?kv('Годен до',fmtD(st.exp)):''}</div>
         <div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">План</th><th class="n">Принято</th></tr>
@@ -509,9 +532,10 @@ function opPutaway(taskId){
     body(){
       if(!st.t)return empty('Заданий на размещение нет','Закройте ТЕ в приёмке, и задание появится здесь.');
       const t=st.t,o=open(),rows=huRows(t.hu,true);
+      const te=`<div class="card">${kv('ТЕ',C(t.hu),st.step==='hu'?'hl':'')}${kv('Откуда',C(t.from))}</div>`,
+        dest=`<div class="card"><div class="lbl">Куда</div><div class="huge">${esc(st.other?'любое свободное':t.to)}</div><div class="sub">${esc(db.locs[t.to]?.zone||'')}</div></div>`; // ТЕ уже взята — первым показываем, куда везти
       return `<div class="pages"><span class="lbl">Задание ${o.indexOf(t)+1} из ${o.length}</span>${steps([['hu','Взять ТЕ'],['loc','Поставить']],st.step)}</div>
-        <div class="card">${kv('ТЕ',C(t.hu),st.step==='hu'?'hl':'')}${kv('Откуда',C(t.from))}</div>
-        <div class="card"><div class="lbl">Куда</div><div class="huge">${esc(st.other?'любое свободное':t.to)}</div><div class="sub">${esc(db.locs[t.to]?.zone||'')}</div></div>
+        ${st.step==='loc'?dest+te:te+dest}
         <div class="card"><div class="lbl">Содержимое</div>${rows.map(r=>kv(short(item(r.sku).name,30),fmtQ(r.qty,r.sku)+(r.q!=='OK'?' · '+QUAL[r.q]:''))).join('')||'<div class="sub">пусто</div>'}</div>`;
     },
     label:()=>st.t?(st.step==='hu'?'Сканируйте ТЕ':'Сканируйте место назначения'):null,
@@ -629,13 +653,13 @@ function opPick(orderId){
       if(st.step==='hu')return head+empty('Возьмите тару для отбора','Сканируйте этикетку пустой тары или нажмите F2.');
       if(st.step==='drop')return head+`<div class="card"><div class="lbl">Отбор завершён. Сдайте тару</div><div class="huge">PACK-01</div>${kv('Тара',C(st.hu))}</div>
         <div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">Нужно</th><th class="n">Взято</th></tr>${o.lines.map(l=>`<tr class="${l.short?'bad':'good'}"><td>${C(l.sku)}</td><td class="n">${l.qty}</td><td class="n">${l.picked}</td></tr>`).join('')}</table></div>`;
-      const l=st.l,it=item(l.sku),done=o.lines.filter(x=>x.picked+x.short>=x.qty).length,ex=(srcRows(st.src,l.sku,'OK')[0]||{}).exp;
-      if(st.step==='km')return head+steps([['loc','Место'],['item','Товар'],['qty','Кол-во'],['km','Коды']],'km')+
+      const l=st.l,it=item(l.sku),done=o.lines.filter(x=>x.picked+x.short>=x.qty).length,bar=prog(`${o.id} · строка ${done+1} из ${o.lines.length}`,sum(o.lines,x=>x.picked),sum(o.lines,x=>x.qty)),ex=(srcRows(st.src,l.sku,'OK')[0]||{}).exp;
+      if(st.step==='km')return bar+steps([['loc','Место'],['item','Товар'],['qty','Кол-во'],['km','Коды']],'km')+
         `<div class="card"><div class="lbl">Маркировка «Честный знак»</div><div class="huge">${st.kms.length} / ${st.pn}</div><div class="sub">Сканируйте DataMatrix на каждой единице товара</div></div>
         <div class="card">${kv('Товар',esc(short(it.name,34)))}${st.kms.map((k,i)=>kv('КМ '+(i+1),C(short(k,26)))).join('')}</div>`;
-      return head+steps(it.mark?[['loc','Место'],['item','Товар'],['qty','Кол-во'],['km','Коды']]:[['loc','Место'],['item','Товар'],['qty','Кол-во']],st.step)+
+      return bar+steps(it.mark?[['loc','Место'],['item','Товар'],['qty','Кол-во'],['km','Коды']]:[['loc','Место'],['item','Товар'],['qty','Кол-во']],st.step)+
         `<div class="card"><div class="lbl">Место</div><div class="huge">${esc(st.src.loc)}</div>${kv('Взять',`${need()} ${it.unit}`,'hl')}${st.src.hu?kv('С ТЕ',C(st.src.hu)):''}</div>
-        <div class="card">${kv('Артикул',C(l.sku))}<div class="name">${esc(it.name)}</div>${ex?kv('Годен до',fmtD(ex)+' · FEFO'):''}${it.mark?kv('Маркировка','<span class="pill warn">КМ на каждую единицу</span>'):''}${kv('Положить на ТЕ',C(st.hu))}${kv('Строка',`${done+1} из ${o.lines.length}`)}</div>`;
+        <div class="card">${kv('Артикул',C(l.sku))}<div class="name">${esc(it.name)}</div>${ex?kv('Годен до',fmtD(ex)+' · FEFO'):''}${it.mark?kv('Маркировка','<span class="pill warn">КМ на каждую единицу</span>'):''}${kv('Положить на ТЕ',C(st.hu))}${kv('Клиент',esc(o.cust))}</div>`;
     },
     label:()=>({order:'Сканируйте заказ или Enter — следующий',hu:'Сканируйте тару или F2 — новая',loc:'Сканируйте место',item:'Сканируйте товар',qty:st.l?`Взято, ${item(st.l.sku).unit}`:'',km:`Сканируйте код маркировки (${st.kms.length+1} из ${st.pn})`,drop:'Сканируйте место сдачи'})[st.step],
     isQty:()=>st.step==='qty',
@@ -691,7 +715,7 @@ function opCheck(){
   const skus=()=>[...new Set([...Object.keys(st.exp),...Object.keys(st.got)])];
   return scr({title:'Контроль по ШК',
     body(){if(!st.o)return empty('Проверка собранного заказа','Сканируйте заказ или его тару, затем каждый товар по одному.');
-      return `<div class="card">${kv('Заказ',C(st.o.id))}${kv('Клиент',esc(st.o.cust))}</div><div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">Отобрано</th><th class="n">Проверено</th></tr>
+      return `${prog(`${st.o.id} · проверка`,sum(Object.keys(st.exp),s=>Math.min(st.exp[s],st.got[s]||0)),sum(Object.values(st.exp),n=>n))}<div class="sub">${esc(st.o.cust)}</div><div class="card tw"><table class="t"><tr><th>Товар</th><th class="n">Отобрано</th><th class="n">Проверено</th></tr>
       ${skus().map(s=>{const e=st.exp[s]||0,g=st.got[s]||0;return `<tr class="${g===e?'good':g>e?'bad':''}"><td>${C(s)}<br><span class="sub">${esc(short(item(s).name,36))}</span></td><td class="n">${e}</td><td class="n">${g}</td></tr>`}).join('')}</table></div>`},
     label:()=>st.o?'Сканируйте товар (по одной штуке)':'Сканируйте заказ или тару',
     hints:()=>st.o?skus().filter(s=>(st.got[s]||0)<(st.exp[s]||0)).map(s=>({v:item(s).ean,t:short(item(s).name,16)})):Object.values(db.orders).filter(o=>o.status==='picked').map(o=>({v:o.id})),
