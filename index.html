@@ -90,7 +90,8 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .sub{color:var(--muted);font-size:14px}
 /* Карточка с крупным адресом — главное на экране */
 .card:has(.huge){background:var(--accent);color:var(--accent-ink)}
-.card:has(.huge) :is(.lbl,.sub,.kv span){color:inherit}
+.card:has(.huge) :is(.lbl,.sub,.kv span:not(.pill)){color:inherit}
+.card:has(.huge) .pill:not(.ok,.warn,.bad){color:var(--ink)}
 .card:has(.huge) .kv.hl{background:rgba(255,255,255,.18);color:inherit}
 .steps{display:flex;gap:6px;flex-wrap:wrap}
 .steps i{font-style:normal;font-weight:600;font-size:13px;padding:5px 11px;border-radius:20px;background:var(--chip);color:var(--muted)}
@@ -132,6 +133,8 @@ table.t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:
 .pill.ok{background:var(--ok-bg);color:var(--ok-ink)} .pill.warn{background:var(--ink);color:var(--bg)} .pill.bad{background:var(--err-bg);color:var(--err-ink)}
 .logrow{font-size:14px;padding:9px 0;border-bottom:1px solid var(--line)}
 .logrow .sub{font-size:13px}
+.card .logrow:last-child{border-bottom:0}
+.kv .wt{display:inline;color:var(--ink);max-width:none;text-align:left}
 /* Прогресс документа */
 .prog>div{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
 .prog b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -332,7 +335,9 @@ function tidyTasks(){
 function newHU(type,loc,id){if(!id)do{id='TE'+String(++db.seq.hu).padStart(8,'0')}while(db.hus[id]);db.hus[id]={id,type,loc,parent:null,order:null,status:'active'};return db.hus[id]}
 const isFree=c=>!locRows(c).length&&!locHUs(c).length&&!db.tasks.some(t=>t.status==='open'&&t.to===c);
 const freeStor=()=>Object.values(db.locs).filter(l=>l.type==='STOR'&&isFree(l.code)).map(l=>l.code);
-function log(op,text){db.log.unshift({t:Date.now(),u:db.user,op,text});if(db.log.length>300)db.log.length=300}
+// Коды мест, упомянутые в записи; deep — ещё и места, где сейчас стоят упомянутые ТЕ
+const logLocs=(text,deep)=>[...new Set((text.match(/[A-Z0-9]+(?:-[A-Z0-9]+)*/g)||[]).map(w=>db.locs[w]?w:deep&&db.hus[w]?huLoc(w):null).filter(c=>c&&c!=='MOBILE'))];
+function log(op,text){db.log.unshift({t:Date.now(),u:db.user,op,text,l:logLocs(text,true)});if(db.log.length>300)db.log.length=300}
 function qtyOf(v){const n=Number(String(v).replace(',','.'));if(!isFinite(n)||n<=0)fail('Введите количество больше нуля');if(n>99999)fail('Слишком большое количество');if(!Number.isInteger(n))fail('Введите целое количество');return n}
 function srcOf(v){const h=findHU(v);if(h)return{hu:h.id,label:h.id};const l=findLoc(v);if(l)return{loc:l.code,label:l.code,free:true};return null}
 
@@ -801,8 +806,8 @@ function opShip(){
 }
 
 /* ============ Перекладка ============ */
-function opTransfer(){
-  const st={src:null,it:null,n:0,step:'src'};
+function opTransfer(from){
+  const st={src:null,it:null,n:0,step:'src'};if(from){st.src=srcOf(from);st.step='item'}
   const av=()=>sum(srcRows(st.src,st.it.sku));
   const noOrd=s=>{const o=s.hu&&treeOrd(s.hu);if(o)fail(`ТЕ ${s.hu} собрана под заказ ${o}. Используйте «Упаковку»`)};
   const content=src=>{const rows=src.hu?huRows(src.hu):locRows(src.loc).filter(r=>!isOrderRow(r));const m={};rows.forEach(r=>m[r.sku]=(m[r.sku]||0)+r.qty);return m};
@@ -824,7 +829,7 @@ function opTransfer(){
       st.it=null;st.n=0;st.step='item';
     },
     keys:()=>[st.src&&st.step==='item'&&{k:'F7',t:'Другой источник',fn:()=>{st.src=null;st.step='src'}},
-      {k:'F4',t:'Назад',fn:()=>{const s=st.step;if(s==='dst')st.step='qty';else if(s==='qty'){st.step='item';st.it=null}else if(s==='item'){st.src=null;st.step='src'}else back()}}],
+      {k:'F4',t:'Назад',fn:()=>{const s=st.step;if(s==='dst')st.step='qty';else if(s==='qty'){st.step='item';st.it=null}else if(s==='item'&&!(from&&st.src.label===from)){st.src=null;st.step='src'}else back()}}],
   });
 }
 
@@ -940,7 +945,7 @@ function opPack(){
 }
 
 /* ============ Инвентаризация ============ */
-function opInv(locCode){
+function opInv(locCode,ret){
   const st={loc:null,cnt:{},it:null,step:'loc',rev:false};if(locCode){st.loc=locCode;st.step='item'}
   const sys=()=>{const m={};locRows(st.loc).forEach(r=>m[r.sku]=(m[r.sku]||0)+r.qty);return m};
   return scr({title:'Инвентаризация',
@@ -966,10 +971,10 @@ function opInv(locCode){
             if(d<0)take(k,-d,{loc:st.loc});else{const h=locRows(st.loc).find(r=>r.sku===k&&r.hu);addStock(k,d,'OK',h?{hu:h.hu}:{loc:st.loc})}
             log('Инвентаризация',`${st.loc}: ${k} ${d>0?'+':''}${d}`)});
           db.inv=db.inv.filter(x=>x!==st.loc);log('Инвентаризация',`Место ${st.loc} пересчитано, корректировок: ${c}`);
-          c?info(`Место ${st.loc}: скорректировано позиций ${c}`):ok(`Место ${st.loc}: расхождений нет`);st.loc=null;st.rev=false;st.step='loc'}},
+          c?info(`Место ${st.loc}: скорректировано позиций ${c}`):ok(`Место ${st.loc}: расхождений нет`);if(ret)back();else{st.loc=null;st.rev=false;st.step='loc'}}},
         {k:'F4',t:'Пересчитать',fn:()=>{st.rev=false;st.cnt={};st.step='item'}}];
       const k=[];if(st.loc&&st.step==='item')k.push({k:'F5',t:'Завершить место',pri:true,fn:()=>{st.rev=true}});if(st.loc&&st.step==='item')k.push({k:'F6',t:'Место пустое',fn:()=>{st.cnt={};st.rev=true}});
-      k.push({k:'F4',t:'Назад',fn:()=>{if(st.step==='qty'){st.step='item';st.it=null}else if(st.loc){st.loc=null;st.step='loc'}else back()}});return k}
+      k.push({k:'F4',t:'Назад',fn:()=>{if(st.step==='qty'){st.step='item';st.it=null}else if(st.loc&&!ret){st.loc=null;st.step='loc'}else back()}});return k}
   });
 }
 
@@ -1004,18 +1009,54 @@ function opInfoItem(){
     keys:()=>[{k:'F4',t:'Назад',fn:back}],
   });
 }
+// План отбора: с каких мест система возьмёт товар под открытые заказы. Порядок тот же, что в отборе (срок годности, потом полка).
+function pickPlan(){
+  const used=new Map(),plan=[];
+  Object.values(db.orders).filter(o=>['new','picking'].includes(o.status)).forEach(o=>o.lines.forEach(l=>{
+    let need=l.qty-l.picked-l.short;
+    for(const r of pickable(l.sku,new Set())){if(need<=0)break;const n=Math.min(need,r.qty-(used.get(r)||0));if(n<=0)continue;
+      used.set(r,(used.get(r)||0)+n);need-=n;plan.push({o,sku:l.sku,qty:n,loc:rowLoc(r)})}}));
+  return plan;
+}
+const LOC_TYPES={INP:'Зона приёмки',PICK:'Полка отбора',STOR:'Паллетное хранение',PACK:'Упаковка и контроль',OUT:'Зона отгрузки',QC:'Брак и карантин'};
 function opInfoLoc(){
   const st={loc:null};
+  const canMove=()=>locRows(st.loc).some(r=>!isOrderRow(r));
+  const goods=()=>{const m={};locRows(st.loc).forEach(r=>(m[r.sku]=m[r.sku]||[]).push(r));return Object.entries(m)};
+  const huName=id=>`${HU_TYPES[db.hus[id].type]}${db.hus[id].parent?' на '+db.hus[id].parent:''}`;
+  function goodsCard([sku,rows]){
+    const it=item(sku),ord=sum(rows.filter(isOrderRow));
+    return `<div class="card">${itemRow(it)}${kv('Артикул',C(sku))}${kv('Всего на месте',fmtQ(sum(rows),sku),'hl')}${ord?kv('Собрано под заказы',fmtQ(ord,sku)):''}`+
+      `<div class="tw"><table class="t"><tr><th>Где лежит</th><th>Статус</th><th class="n">Кол-во</th></tr>${rows.map(r=>`<tr><td>${r.hu?`${C(r.hu)}<br><span class="sub">${esc(huName(r.hu))}</span>`:'Россыпью'}</td><td>${QUAL[r.q]}${r.exp?`<br><span class="sub">${expired(r)?'просрочен':'до'} ${fmtD(r.exp)}</span>`:''}</td><td class="n">${r.qty}</td></tr>`).join('')}</table></div></div>`;
+  }
+  // Всё, что должно произойти с местом: [что, подробности, значение справа]
+  function waits(){
+    const c=st.loc,w=[],m={};
+    db.tasks.filter(t=>t.status==='open'&&t.type==='PUT').forEach(t=>{
+      if(t.to===c)w.push(['Привезти сюда ТЕ',t.hu,`из ${huLoc(t.hu)}`]);
+      else if(huLoc(t.hu)===c)w.push(['Увезти ТЕ',t.hu,`на ${t.to}`])});
+    pickPlan().filter(p=>p.loc===c).forEach(p=>{const k=p.o.id+p.sku;(m[k]=m[k]||{...p,qty:0}).qty+=p.qty});
+    Object.values(m).forEach(p=>w.push([`Отбор, заказ ${p.o.id}`,`${p.o.cust} · ${short(item(p.sku).name,30)}`,fmtQ(p.qty,p.sku)]));
+    [...new Set(locHUs(c).flatMap(h=>huTree(h.id)).map(id=>db.hus[id].order).filter(Boolean))].forEach(id=>{const o=db.orders[id];if(o)w.push([`Заказ ${id} стоит здесь`,o.cust,ORDER_ST[o.status]])});
+    Object.values(db.inb).filter(d=>d.gate===c&&d.status!=='done').forEach(d=>w.push([`Поставка ${d.id}`,d.sup,d.status==='work'?'В приёмке':'Ожидается']));
+    if(db.inv.includes(c))w.push(['Пересчёт','Место в списке на инвентаризацию','Ждёт']);
+    return w;
+  }
   return scr({title:'Информация о месте',
     body(){if(!st.loc)return empty('Информация о месте','Сканируйте этикетку места.');
-      const l=db.locs[st.loc],hs=locHUs(l.code),loose=db.stock.filter(r=>!r.hu&&r.loc===l.code);
-      return `<div class="card"><div class="lbl">Место</div><div class="huge">${esc(l.code)}</div><div class="sub">${esc(l.zone)}</div>${kv('Состояние',isFree(l.code)?'<span class="pill ok">Свободно</span>':'<span class="pill">Занято</span>')}${db.inv.includes(l.code)?kv('Инвентаризация','<span class="pill warn">Ожидает пересчёта</span>'):''}</div>`+
-        hs.map(h=>`<div class="card">${kv('ТЕ',C(h.id))}${kv('Тип',HU_TYPES[h.type])}${huRows(h.id,true).map(r=>kv(short(item(r.sku).name,28),fmtQ(r.qty,r.sku)+(r.q!=='OK'?' · '+QUAL[r.q]:'')+(r.exp?' · до '+fmtD(r.exp):''))).join('')}</div>`).join('')+
-        (loose.length?`<div class="card"><div class="lbl">Россыпью</div>${loose.map(r=>kv(short(item(r.sku).name,28),fmtQ(r.qty,r.sku)+(r.q!=='OK'?' · '+QUAL[r.q]:''))).join('')}</div>`:'')},
+      const l=db.locs[st.loc],hs=locHUs(l.code),gs=goods(),w=waits(),a=l.code.match(/^(\d+)-(\d+)-(\d+)$/),
+        bare=hs.flatMap(h=>huTree(h.id)).filter(id=>!huRows(id,true).length),
+        lg=db.log.filter(e=>(e.l||logLocs(e.text)).includes(l.code)).slice(0,5),
+        state=gs.length||hs.length?'<span class="pill">Занято</span>':isFree(l.code)?'<span class="pill ok">Свободно</span>':'<span class="pill warn">Пусто, ждёт ТЕ</span>';
+      return `<div class="card"><div class="lbl">Место</div><div class="huge">${esc(l.code)}</div><div class="sub">${a?`Ряд ${+a[1]}, секция ${+a[2]}, ярус ${+a[3]}`:esc(l.zone)}</div>${LOC_TYPES[l.type]&&LOC_TYPES[l.type]!==l.zone?kv('Тип',LOC_TYPES[l.type]):''}${kv('Состояние',state)}${gs.length>1?kv('Артикулов',gs.length):''}${hs.length?kv('ТЕ на месте',hs.length):''}</div>`+
+        gs.map(goodsCard).join('')+
+        (bare.length?`<div class="card"><div class="lbl">Пустые ТЕ</div>${bare.map(id=>kv(id,esc(huName(id)))).join('')}</div>`:'')+
+        `<h3>Задания и заказы</h3><div class="card">${w.map(([t,s,v])=>`<div class="kv"><span><b class="wt">${esc(t)}</b><br>${esc(s)}</span><b>${esc(v)}</b></div>`).join('')||'<div class="sub">Ничего не ждёт это место</div>'}</div>`+
+        `<h3>Последние операции</h3><div class="card">${lg.map(logRow).join('')||'<div class="sub">Операций с этим местом ещё не было</div>'}</div>`},
     label:()=>'Сканируйте место',
     hints:()=>[{v:'01-01-2'},{v:'01-01-1'},{v:'INP-01'},{v:'QC-01'}],
-    scan(v){st.loc=(findLoc(v)||fail('Место не найдено: '+v)).code},
-    keys:()=>[{k:'F4',t:'Назад',fn:back}],
+    scan(v){st.loc=(findLoc(v)||fail('Место не найдено: '+v)).code;$('#body').scrollTop=0},
+    keys:()=>[st.loc&&canMove()&&{k:'F2',t:'Переложить',fn:()=>go(opTransfer(st.loc))},st.loc&&{k:'F3',t:'Пересчитать',fn:()=>go(opInv(st.loc,true))},{k:'F4',t:'Назад',fn:back}],
   });
 }
 function opOverview(){
@@ -1027,9 +1068,10 @@ function opOverview(){
     keys:()=>[{k:'F4',t:'Назад',fn:back}],
   });
 }
+const logRow=e=>`<div class="logrow"><b>${esc(e.op)}</b> · ${esc(e.text)}<div class="sub">${new Date(e.t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})} · ${esc(e.u||'')}</div></div>`;
 function opLog(){
   return scr({title:'Журнал операций',
-    body:()=>db.log.length?db.log.slice(0,80).map(e=>`<div class="logrow"><b>${esc(e.op)}</b> · ${esc(e.text)}<div class="sub">${new Date(e.t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})} · ${esc(e.u||'')}</div></div>`).join(''):empty('Журнал пуст','Здесь появятся все операции.'),
+    body:()=>db.log.length?db.log.slice(0,80).map(logRow).join(''):empty('Журнал пуст','Здесь появятся все операции.'),
     keys:()=>[{k:'F4',t:'Назад',fn:back}],
   });
 }
