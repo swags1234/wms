@@ -59,6 +59,8 @@ button{font-family:inherit;touch-action:manipulation}
 #scan{flex:1;min-width:0;height:52px;font:600 20px var(--f-code);padding:0 14px;border:2px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);text-transform:uppercase}
 #scan:focus{border-color:var(--accent);outline:none}
 #kb{flex:none;width:52px;height:52px;border:0;border-radius:16px;background:var(--chip);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer}
+#go{flex:none;min-width:52px;height:52px;padding:0 18px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font:600 17px var(--f-ui);cursor:pointer}
+#go:active{transform:scale(.97)}
 #kb[aria-pressed="true"]{background:var(--tint);color:var(--tint-ink)}
 .hints{display:flex;gap:6px;overflow-x:auto;align-items:center;scrollbar-width:none}
 .hints::-webkit-scrollbar{display:none}
@@ -200,6 +202,7 @@ body{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-selec
       <div class="scanlab" id="scanlab"></div>
       <div class="scanbox">
         <input id="scan" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button id="go" type="button" hidden>Далее</button>
         <button id="camBtn" type="button" title="Сканировать камерой" aria-label="Сканировать камерой"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg></button>
         <button id="kb" type="button" aria-pressed="false" title="Экранная клавиатура" aria-label="Экранная клавиатура"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.5h8"/></svg></button>
       </div>
@@ -373,7 +376,8 @@ function render(){
   $('#scanrow').hidden=!lab;$('#scanlab').textContent=lab||'';
   inp.value=String(s.prefill()??'');
   const q=s.isQty();inp.inputMode=q?'decimal':(S.kb?'text':'none');inp.style.textTransform=q?'none':'uppercase';
-  $('#kb').setAttribute('aria-pressed',String(S.kb));$('#kb').hidden=q;$('#camBtn').hidden=q;
+  $('#kb').setAttribute('aria-pressed',String(S.kb));$('#kb').hidden=q;
+  goBtn();
   const ks=s.keys().filter(Boolean);S.keymap={};ks.forEach(k=>S.keymap[k.k]=k.fn);
   $('#keys').dataset.n=ks.filter(k=>!k.hide).length;
   $('#keys').innerHTML=ks.filter(k=>!k.hide).map(k=>`<button class="k ${k.pri?'pri':''}" data-k="${k.k}"><span class="fk">${k.k}</span>${esc(k.t)}</button>`).join('');
@@ -383,6 +387,8 @@ function render(){
   if(lab)setTimeout(()=>{inp.focus({preventScroll:true});if(q)inp.select()},0);
 }
 const $=s=>document.querySelector(s);
+// «Далее» заменяет Enter: на цифровой клавиатуре телефона его нет. Камеру прячем, пока код набирают вручную.
+function goBtn(){const q=S.cur.isQty(),typed=!!$('#scan').value.trim(),cam=$('#camBtn');$('#go').hidden=!q&&!typed;if(cam)cam.hidden=q||typed}
 
 /* ============ Рисунки: знак Полкана и значки меню ============ */
 const DOG=`<ellipse cx="32" cy="37" rx="20" ry="21" fill="#fff"/><path d="M15 15C5 15 2 29 5 40c2 7 11 5 13-2 2-8 6-14 6-19-2-3-5-4-9-4z" fill="#14141a"/><path d="M49 15c10 0 13 14 10 25-2 7-11 5-13-2-2-8-6-14-6-19 2-3 5-4 9-4z" fill="#14141a"/><circle cx="24.5" cy="33" r="3" fill="#14141a"/><circle cx="39.5" cy="33" r="3" fill="#14141a"/><path d="M26.5 41c0-2 2-3 5.5-3s5.5 1 5.5 3-3 5-5.5 5-5.5-3-5.5-5z" fill="#14141a"/><path d="M32 46v3m-5 1c2 2 4 1 5-1 1 2 3 3 5 1" fill="none" stroke="#14141a" stroke-width="2" stroke-linecap="round"/>`;
@@ -534,7 +540,7 @@ function opReceive(){
         else{const n=norm(v);if(!/^TE\d{8}$/.test(n))fail('Это не этикетка ТЕ. Формат: TE и 8 цифр');if(db.hus[n])fail('ТЕ уже отгружена');h=newHU('EUR',st.doc.gate,n)}
         st.hu=h.id;st.step='item';return}
       if(st.step==='item'){const it=findItem(v)||fail('Товар не найден: '+v);if(!st.doc.lines.some(l=>l.sku===it.sku))fail(`Товара ${it.sku} нет в поставке ${st.doc.id}`);st.it=it;st.exp=null;st.over=0;st.step=it.exp?'exp':'qty';return}
-      if(st.step==='exp'){const m=String(v).trim().match(/^(\d{2})[.\/-]?(\d{2})[.\/-]?(\d{2}|\d{4})$/)||fail('Введите дату в формате ДД.ММ.ГГГГ');
+      if(st.step==='exp'){const m=String(v).trim().match(/^(\d{2})[.,\/-]?(\d{2})[.,\/-]?(\d{2}|\d{4})$/)||fail('Введите дату в формате ДД.ММ.ГГГГ');
         const y=m[3].length===2?'20'+m[3]:m[3],iso=`${y}-${m[2]}-${m[1]}`;if(isNaN(Date.parse(iso))||+m[2]>12||+m[1]>31)fail('Такой даты нет');
         if(iso<=addDays(0)&&st.q==='OK')fail(`Срок годности истёк (${fmtD(iso)}). Не принимайте товар или переключите качество на «Брак» (F3)`);
         st.exp=iso;st.step='qty';return}
@@ -1037,9 +1043,12 @@ function opReset(){
 /* ============ Input wiring: scanner (keyboard wedge), hardware F-keys, taps ============ */
 const inp=$('#scan');
 inp.addEventListener('keydown',e=>{
-  if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();const v=inp.value.trim();
-    if(v)act(S.cur.scan,v);else act(S.keymap.Enter)}
+  if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();submit()}
 });
+function submit(){const v=inp.value.trim();
+  if(v)act(S.cur.scan,v);else if(S.cur.isQty())act(()=>fail('Заполните поле «'+S.cur.label()+'»'));else act(S.keymap.Enter)}
+inp.addEventListener('input',goBtn);
+$('#go').addEventListener('click',submit);
 document.addEventListener('keydown',e=>{
   if(!$('#zoom').hidden&&(e.key==='F4'||e.key==='Escape')){e.preventDefault();$('#zoom').hidden=true;return}
   if(/^F([1-9]|1[0-2])$/.test(e.key)){e.preventDefault();if(e.repeat)return;act(S.keymap[e.key]);return}
@@ -1052,7 +1061,8 @@ document.addEventListener('click',e=>{
   const k=e.target.closest('[data-k]');if(k){act(S.keymap[k.dataset.k]);return}
   const c=e.target.closest('[data-scan]');if(c){act(S.cur.scan,c.dataset.scan);return}
 });
-$('#kb').addEventListener('click',()=>{S.kb=!S.kb;render()});
+// Повторный фокус прямо в нажатии: иначе iPhone не открывает клавиатуру
+$('#kb').addEventListener('click',()=>{S.kb=!S.kb;render();inp.blur();inp.focus({preventScroll:true})});
 /* ============ Сканирование камерой телефона (EAN, Code128, DataMatrix, QR) ============ */
 let camReader=null;
 function camStop(){try{camReader&&camReader.reset()}catch(e){}$('#cam').hidden=true}
